@@ -9,6 +9,8 @@ const app = express();
 const PORT = process.env.PORT || 3000;
 const PUBLIC_URL = process.env.PUBLIC_URL || '';
 const PARTY_PIN = process.env.PARTY_PIN || '';
+const MAX_PHOTOS = Number(process.env.MAX_PHOTOS || 500);
+const MAX_STORAGE_BYTES = Number(process.env.MAX_STORAGE_MB || 2048) * 1024 * 1024;
 
 const PHOTOS_DIR = path.join(__dirname, 'photos');
 const META_FILE = path.join(PHOTOS_DIR, 'metadata.json');
@@ -17,8 +19,85 @@ const IMAGE_EXTS = new Set(['.jpg', '.jpeg', '.png', '.webp', '.gif', '.heic']);
 fs.mkdirSync(PHOTOS_DIR, { recursive: true });
 
 app.use(express.json());
+app.use((req, res, next) => {
+  // Prevent direct static access to admin.html from non-localhost clients
+  if (req.path === '/admin.html' && !isLocalhostRequest(req)) {
+    return res.status(403).send('Forbidden: Host admin is only accessible from localhost.');
+  }
+  next();
+});
 app.use(express.static(path.join(__dirname, 'public')));
-app.use('/photos', express.static(PHOTOS_DIR));
+app.use(
+  '/photos',
+  express.static(PHOTOS_DIR, {
+    setHeaders: (res) => {
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+    },
+  })
+);
+
+// --- Security helpers: localhost-only & rate limiting ---
+function isLocalhostRequest(req) {
+  const addr = req.socket.remoteAddress || '';
+  const isLoopback = addr === '127.0.0.1' || addr === '::1' || addr === '::ffff:127.0.0.1';
+  const hasProxyHeaders = Boolean(
+    req.headers['cf-connecting-ip'] ||
+      req.headers['cf-ray'] ||
+      req.headers['x-forwarded-for']
+  );
+  return isLoopback && !hasProxyHeaders;
+}
+
+function requireLocalhost(req, res, next) {
+  if (!isLocalhostRequest(req)) {
+    return res.status(403).json({ error: 'Host-only action: must be accessed from localhost.' });
+  }
+  next();
+}
+
+function getClientIp(req) {
+  const cfIp = req.headers['cf-connecting-ip'];
+  if (cfIp) return String(cfIp).trim();
+  const forwarded = req.headers['x-forwarded-for'];
+  if (forwarded) return String(forwarded).split(',')[0].trim();
+  return req.socket.remoteAddress || 'unknown';
+}
+
+function createRateLimiter(maxHits, windowMs) {
+  const hits = new Map();
+  return {
+    isLimited(key) {
+      const now = Date.now();
+      const recent = (hits.get(key) || []).filter((t) => now - t < windowMs);
+      if (recent.length >= maxHits) {
+        hits.set(key, recent);
+        return true;
+      }
+      return false;
+    },
+    record(key) {
+      const now = Date.now();
+      const recent = (hits.get(key) || []).filter((t) => now - t < windowMs);
+      recent.push(now);
+      hits.set(key, recent);
+    },
+  };
+}
+
+const uploadLimiter = createRateLimiter(10, 5 * 60 * 1000); // 10 uploads per 5 min per IP
+const pinFailLimiter = createRateLimiter(10, 15 * 60 * 1000); // 10 failed PINs per 15 min per IP
+
+function getStorageStats() {
+  const files = fs.readdirSync(PHOTOS_DIR).filter((file) => {
+    const ext = path.extname(file).toLowerCase();
+    return IMAGE_EXTS.has(ext);
+  });
+  let totalBytes = 0;
+  for (const file of files) {
+    totalBytes += fs.statSync(path.join(PHOTOS_DIR, file)).size;
+  }
+  return { count: files.length, totalBytes };
+}
 
 // --- Metadata persistence ---
 function loadMetadata() {
@@ -165,18 +244,41 @@ app.get('/api/info', async (req, res) => {
 
 app.get('/api/photos', (req, res) => {
   const includeHidden = req.query.includeHidden === '1';
+  if (includeHidden && !isLocalhostRequest(req)) {
+    return res.status(403).json({ error: 'Host-only action: must be accessed from localhost.' });
+  }
   res.json({ photos: listPhotos({ includeHidden }) });
 });
 
-app.post('/api/upload', upload.single('photo'), (req, res) => {
+function preUploadGuard(req, res, next) {
+  const ip = getClientIp(req);
+  if (uploadLimiter.isLimited(ip)) {
+    return res.status(429).json({ error: 'Too many uploads. Please wait a few minutes.' });
+  }
+  if (PARTY_PIN && pinFailLimiter.isLimited(ip)) {
+    return res.status(429).json({ error: 'Too many incorrect PIN attempts. Try again later.' });
+  }
+  const { count, totalBytes } = getStorageStats();
+  if (count >= MAX_PHOTOS || totalBytes >= MAX_STORAGE_BYTES) {
+    return res.status(507).json({ error: 'Party photo storage limit reached.' });
+  }
+  next();
+}
+
+app.post('/api/upload', preUploadGuard, upload.single('photo'), (req, res) => {
+  const ip = getClientIp(req);
+
   if (PARTY_PIN && req.body.pin !== PARTY_PIN) {
     if (req.file) fs.unlinkSync(req.file.path);
+    pinFailLimiter.record(ip);
     return res.status(403).json({ error: 'Invalid party PIN' });
   }
 
   if (!req.file) {
     return res.status(400).json({ error: 'No photo uploaded' });
   }
+
+  uploadLimiter.record(ip);
 
   const meta = loadMetadata();
   const entry = {
@@ -198,7 +300,7 @@ app.post('/api/upload', upload.single('photo'), (req, res) => {
   res.status(201).json({ photo });
 });
 
-app.post('/api/photos/:filename/hide', (req, res) => {
+app.post('/api/photos/:filename/hide', requireLocalhost, (req, res) => {
   const filename = path.basename(req.params.filename);
   const meta = loadMetadata();
   if (!meta[filename]) {
@@ -219,7 +321,7 @@ app.post('/api/photos/:filename/hide', (req, res) => {
   res.json({ photo: meta[filename] });
 });
 
-app.delete('/api/photos/:filename', (req, res) => {
+app.delete('/api/photos/:filename', requireLocalhost, (req, res) => {
   const filename = path.basename(req.params.filename);
   const filePath = path.join(PHOTOS_DIR, filename);
   const meta = loadMetadata();
@@ -239,7 +341,7 @@ app.get('/slideshow', (_req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'slideshow.html'));
 });
 
-app.get('/admin', (_req, res) => {
+app.get('/admin', requireLocalhost, (_req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'admin.html'));
 });
 
@@ -253,6 +355,6 @@ app.listen(PORT, '0.0.0.0', () => {
   console.log('\n🎄 Christmas Party Photo Slideshow is running!');
   console.log(`   Upload & Gallery (QR target): ${PUBLIC_URL || localUrl}`);
   console.log(`   Projector Slideshow:          http://localhost:${PORT}/slideshow`);
-  console.log(`   Host Admin & Printable QR:    http://localhost:${PORT}/admin`);
+  console.log(`   Host Admin (localhost only):  http://localhost:${PORT}/admin`);
   console.log(`   Photos saved to:              ${PHOTOS_DIR}\n`);
 });
