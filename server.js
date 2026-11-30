@@ -27,6 +27,7 @@ app.use((req, res, next) => {
   next();
 });
 app.use(express.static(path.join(__dirname, 'public')));
+app.use('/assets', express.static(path.join(__dirname, 'assets')));
 app.use(
   '/photos',
   express.static(PHOTOS_DIR, {
