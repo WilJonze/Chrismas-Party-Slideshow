@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Host Admin & QR Code</title>
+  <style>
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #0b2416;
+      color: #f7f9f7;
+      padding: 24px;
+    }
+    .wrap {
+      max-width: 960px;
+      margin: 0 auto;
+    }
+    h1 { color: #f5c451; margin-top: 0; }
+    .top-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 20px;
+      background: #123522;
+      border: 1px solid #1e5235;
+      border-radius: 16px;
+      padding: 20px;
+      align-items: center;
+      margin-bottom: 24px;
+    }
+    .qr-box {
+      background: #fff;
+      color: #0b2416;
+      padding: 16px;
+      border-radius: 12px;
+      text-align: center;
+    }
+    .qr-box img { width: 200px; height: 200px; display: block; }
+    .qr-box p { margin: 8px 0 0; font-weight: 700; font-size: 0.9rem; }
+    .info { flex: 1; min-width: 240px; }
+    .btn {
+      display: inline-block;
+      padding: 10px 16px;
+      border-radius: 10px;
+      border: none;
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: none;
+      margin-right: 8px;
+      margin-top: 8px;
+      font-size: 0.92rem;
+    }
+    .btn-gold { background: #f5c451; color: #0b2416; }
+    .btn-green { background: #2ca866; color: #fff; }
+    .btn-red { background: #d64545; color: #fff; }
+    .btn-muted { background: #294937; color: #fff; }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+      gap: 14px;
+    }
+    .photo-card {
+      background: #123522;
+      border: 1px solid #1e5235;
+      border-radius: 12px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .photo-card.is-hidden { opacity: 0.5; }
+    .photo-card img {
+      width: 100%;
+      height: 170px;
+      object-fit: cover;
+      background: #07170e;
+    }
+    .card-body {
+      padding: 10px;
+      font-size: 0.85rem;
+      flex: 1;
+    }
+    .card-actions {
+      display: flex;
+      gap: 6px;
+      padding: 0 10px 10px;
+    }
+    .card-actions button {
+      flex: 1;
+      padding: 7px;
+      border-radius: 8px;
+      border: none;
+      font-weight: 600;
+      cursor: pointer;
+      font-size: 0.8rem;
+    }
+
+    @media print {
+      body { background: #fff; color: #000; }
+      .no-print { display: none !important; }
+      .top-bar { border: none; background: #fff; justify-content: center; }
+      .qr-box img { width: 320px; height: 320px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1 class="no-print">🎄 Host Admin & Printable QR</h1>
+
+    <div class="top-bar">
+      <div class="qr-box">
+        <img id="qrImg" alt="Party QR Code" />
+        <p>Scan to Upload & View Photos</p>
+        <small id="shareUrlText"></small>
+      </div>
+      <div class="info no-print">
+        <p>Print this QR code for the party entrance/tables, or open the projector slideshow below.</p>
+        <a class="btn btn-gold" href="/slideshow" target="_blank">Open Projector Slideshow</a>
+        <a class="btn btn-green" href="/" target="_blank">Open Upload & Gallery</a>
+        <button class="btn btn-muted" onclick="window.print()">Print QR Poster</button>
+      </div>
+    </div>
+
+    <h2 class="no-print">Uploaded Photos (<span id="photoCount">0</span>)</h2>
+    <div class="grid no-print" id="photoGrid"></div>
+  </div>
+
+  <script>
+    const qrImg = document.getElementById('qrImg');
+    const shareUrlText = document.getElementById('shareUrlText');
+    const photoGrid = document.getElementById('photoGrid');
+    const photoCount = document.getElementById('photoCount');
+
+    fetch('/api/info')
+      .then((r) => r.json())
+      .then((info) => {
+        qrImg.src = info.qrDataUrl;
+        shareUrlText.textContent = info.shareUrl;
+      });
+
+    async function loadPhotos() {
+      const res = await fetch('/api/photos?includeHidden=1');
+      const { photos } = await res.json();
+      photoCount.textContent = photos.length;
+      photoGrid.innerHTML = '';
+
+      for (const p of photos) {
+        const card = document.createElement('div');
+        card.className = 'photo-card' + (p.hidden ? ' is-hidden' : '');
+
+        const img = document.createElement('img');
+        img.src = p.url;
+        card.appendChild(img);
+
+        const body = document.createElement('div');
+        body.className = 'card-body';
+        body.textContent = [p.caption, p.uploader ? `by ${p.uploader}` : ''].filter(Boolean).join(' — ') || p.filename;
+        card.appendChild(body);
+
+        const actions = document.createElement('div');
+        actions.className = 'card-actions';
+
+        const hideBtn = document.createElement('button');
+        hideBtn.className = 'btn-muted';
+        hideBtn.textContent = p.hidden ? 'Unhide' : 'Hide';
+        hideBtn.onclick = async () => {
+          await fetch(`/api/photos/${encodeURIComponent(p.filename)}/hide`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ hidden: !p.hidden }),
+          });
+          loadPhotos();
+        };
+
+        const delBtn = document.createElement('button');
+        delBtn.className = 'btn-red';
+        delBtn.textContent = 'Delete';
+        delBtn.onclick = async () => {
+          if (!confirm('Delete this photo from disk?')) return;
+          await fetch(`/api/photos/${encodeURIComponent(p.filename)}`, { method: 'DELETE' });
+          loadPhotos();
+        };
+
+        actions.appendChild(hideBtn);
+        actions.appendChild(delBtn);
+        card.appendChild(actions);
+        photoGrid.appendChild(card);
+      }
+    }
+
+    loadPhotos();
+  </script>
+</body>
+</html>

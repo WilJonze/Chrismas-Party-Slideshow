@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Christmas Party Photos</title>
+  <style>
+    :root {
+      --bg: #0b2416;
+      --card: #123522;
+      --card-border: #1e5235;
+      --gold: #f5c451;
+      --red: #d64545;
+      --green: #2ca866;
+      --text: #f7f9f7;
+      --muted: #b3cbbd;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: radial-gradient(circle at top, #153f28 0%, var(--bg) 70%);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 16px 16px 40px;
+    }
+    .container {
+      max-width: 540px;
+      margin: 0 auto;
+    }
+    header {
+      text-align: center;
+      margin-bottom: 18px;
+    }
+    header h1 {
+      margin: 0 0 4px;
+      font-size: 1.65rem;
+      color: var(--gold);
+    }
+    header p {
+      margin: 0;
+      font-size: 0.92rem;
+      color: var(--muted);
+    }
+    .tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      background: rgba(0, 0, 0, 0.25);
+      padding: 5px;
+      border-radius: 12px;
+      margin-bottom: 18px;
+    }
+    .tab-btn {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      padding: 10px;
+      border-radius: 9px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .tab-btn.active {
+      background: var(--card);
+      color: var(--gold);
+      box-shadow: 0 2px 8px rgba(0,0,0,0.25);
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--card-border);
+      border-radius: 16px;
+      padding: 18px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+    }
+    .action-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .pick-btn {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 16px 10px;
+      border-radius: 12px;
+      border: 1.5px dashed var(--gold);
+      background: rgba(245, 196, 81, 0.08);
+      color: var(--text);
+      font-weight: 600;
+      font-size: 0.92rem;
+      cursor: pointer;
+      text-align: center;
+    }
+    .pick-btn span.icon { font-size: 1.6rem; }
+    input[type="file"] { display: none; }
+    .preview-wrap {
+      display: none;
+      margin-bottom: 14px;
+      text-align: center;
+    }
+    .preview-wrap img {
+      max-width: 100%;
+      max-height: 280px;
+      border-radius: 12px;
+      object-fit: contain;
+      background: #07170e;
+    }
+    .field {
+      margin-bottom: 12px;
+    }
+    .field label {
+      display: block;
+      font-size: 0.82rem;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+    .field input {
+      width: 100%;
+      padding: 11px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--card-border);
+      background: #0a2013;
+      color: var(--text);
+      font-size: 1rem;
+    }
+    .submit-btn {
+      width: 100%;
+      padding: 14px;
+      border: none;
+      border-radius: 12px;
+      background: linear-gradient(135deg, var(--red), #b53030);
+      color: #fff;
+      font-size: 1.05rem;
+      font-weight: 700;
+      cursor: pointer;
+      margin-top: 4px;
+    }
+    .submit-btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+    .status {
+      margin-top: 12px;
+      text-align: center;
+      font-size: 0.92rem;
+      min-height: 22px;
+    }
+    .status.ok { color: #6ee7a8; }
+    .status.err { color: #ff8f8f; }
+
+    /* Gallery */
+    .gallery-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+    }
+    .gallery-item {
+      position: relative;
+      border-radius: 12px;
+      overflow: hidden;
+      background: #07170e;
+      aspect-ratio: 1 / 1;
+      cursor: pointer;
+    }
+    .gallery-item img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .empty-msg {
+      text-align: center;
+      color: var(--muted);
+      padding: 32px 12px;
+    }
+
+    /* Lightbox */
+    .lightbox {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.92);
+      z-index: 100;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .lightbox.open { display: flex; }
+    .lightbox img {
+      max-width: 100%;
+      max-height: 74vh;
+      border-radius: 10px;
+      object-fit: contain;
+    }
+    .lightbox-meta {
+      margin-top: 12px;
+      text-align: center;
+      color: var(--text);
+      font-size: 0.95rem;
+    }
+    .lightbox-actions {
+      margin-top: 14px;
+      display: flex;
+      gap: 12px;
+    }
+    .lb-btn {
+      padding: 10px 18px;
+      border-radius: 10px;
+      border: none;
+      font-weight: 600;
+      font-size: 0.95rem;
+      cursor: pointer;
+      text-decoration: none;
+    }
+    .lb-download { background: var(--green); color: #fff; }
+    .lb-close { background: #334; color: #fff; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>🎄 Christmas Party Photos</h1>
+      <p>Snap a photo to send it straight to the big screen!</p>
+    </header>
+
+    <div class="tabs">
+      <button class="tab-btn active" id="tabUpload">Upload Photo</button>
+      <button class="tab-btn" id="tabGallery">Party Gallery</button>
+    </div>
+
+    <!-- Upload View -->
+    <section id="viewUpload" class="card">
+      <div class="action-row">
+        <label class="pick-btn">
+          <span class="icon">📷</span>
+          <span>Take Photo</span>
+          <input type="file" id="cameraInput" accept="image/*" capture="environment" />
+        </label>
+        <label class="pick-btn">
+          <span class="icon">🖼️</span>
+          <span>Choose Photo</span>
+          <input type="file" id="libraryInput" accept="image/*" />
+        </label>
+      </div>
+
+      <div class="preview-wrap" id="previewWrap">
+        <img id="previewImg" alt="Preview" />
+      </div>
+
+      <div class="field">
+        <label for="uploader">Your Name (optional)</label>
+        <input type="text" id="uploader" placeholder="e.g. Alex" maxlength="60" />
+      </div>
+
+      <div class="field">
+        <label for="caption">Caption (optional)</label>
+        <input type="text" id="caption" placeholder="Merry Christmas!" maxlength="140" />
+      </div>
+
+      <div class="field" id="pinField" style="display: none;">
+        <label for="pin">Party PIN</label>
+        <input type="password" id="pin" placeholder="Enter party PIN" inputmode="numeric" />
+      </div>
+
+      <button class="submit-btn" id="uploadBtn" disabled>Send to Slideshow</button>
+      <div class="status" id="statusMsg"></div>
+    </section>
+
+    <!-- Gallery View -->
+    <section id="viewGallery" class="card" style="display: none;">
+      <div id="galleryContainer" class="gallery-grid"></div>
+    </section>
+  </div>
+
+  <!-- Lightbox -->
+  <div class="lightbox" id="lightbox">
+    <img id="lbImg" alt="Party photo" />
+    <div class="lightbox-meta" id="lbMeta"></div>
+    <div class="lightbox-actions">
+      <a class="lb-btn lb-download" id="lbDownload" download>Download Photo</a>
+      <button class="lb-btn lb-close" id="lbClose">Close</button>
+    </div>
+  </div>
+
+  <script>
+    const cameraInput = document.getElementById('cameraInput');
+    const libraryInput = document.getElementById('libraryInput');
+    const previewWrap = document.getElementById('previewWrap');
+    const previewImg = document.getElementById('previewImg');
+    const uploadBtn = document.getElementById('uploadBtn');
+    const statusMsg = document.getElementById('statusMsg');
+    const uploaderEl = document.getElementById('uploader');
+    const captionEl = document.getElementById('caption');
+    const pinField = document.getElementById('pinField');
+    const pinEl = document.getElementById('pin');
+
+    const tabUpload = document.getElementById('tabUpload');
+    const tabGallery = document.getElementById('tabGallery');
+    const viewUpload = document.getElementById('viewUpload');
+    const viewGallery = document.getElementById('viewGallery');
+    const galleryContainer = document.getElementById('galleryContainer');
+
+    const lightbox = document.getElementById('lightbox');
+    const lbImg = document.getElementById('lbImg');
+    const lbMeta = document.getElementById('lbMeta');
+    const lbDownload = document.getElementById('lbDownload');
+    const lbClose = document.getElementById('lbClose');
+
+    let selectedBlob = null;
+
+    // Check if PIN is required
+    fetch('/api/info')
+      .then((r) => r.json())
+      .then((info) => {
+        if (info.requiresPin) pinField.style.display = 'block';
+      })
+      .catch(() => {});
+
+    // Tab switching
+    tabUpload.addEventListener('click', () => {
+      tabUpload.classList.add('active');
+      tabGallery.classList.remove('active');
+      viewUpload.style.display = 'block';
+      viewGallery.style.display = 'none';
+    });
+
+    tabGallery.addEventListener('click', () => {
+      tabGallery.classList.add('active');
+      tabUpload.classList.remove('active');
+      viewGallery.style.display = 'block';
+      viewUpload.style.display = 'none';
+      loadGallery();
+    });
+
+    // Resize & compress image client-side for fast party Wi-Fi uploads
+    function compressImage(file, maxDim = 1920, quality = 0.85) {
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        const url = URL.createObjectURL(file);
+        img.onload = () => {
+          URL.revokeObjectURL(url);
+          let { width, height } = img;
+          if (width > maxDim || height > maxDim) {
+            if (width >= height) {
+              height = Math.round((height * maxDim) / width);
+              width = maxDim;
+            } else {
+              width = Math.round((width * maxDim) / height);
+              height = maxDim;
+            }
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, width, height);
+          canvas.toBlob(
+            (blob) => (blob ? resolve(blob) : reject(new Error('Compression failed'))),
+            'image/jpeg',
+            quality
+          );
+        };
+        img.onerror = () => {
+          URL.revokeObjectURL(url);
+          reject(new Error('Could not read image'));
+        };
+        img.src = url;
+      });
+    }
+
+    async function handleFileSelect(e) {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      statusMsg.textContent = 'Preparing photo...';
+      statusMsg.className = 'status';
+      uploadBtn.disabled = true;
+
+      try {
+        selectedBlob = await compressImage(file);
+        previewImg.src = URL.createObjectURL(selectedBlob);
+        previewWrap.style.display = 'block';
+        uploadBtn.disabled = false;
+        statusMsg.textContent = '';
+      } catch {
+        selectedBlob = file;
+        previewImg.src = URL.createObjectURL(file);
+        previewWrap.style.display = 'block';
+        uploadBtn.disabled = false;
+        statusMsg.textContent = '';
+      }
+    }
+
+    cameraInput.addEventListener('change', handleFileSelect);
+    libraryInput.addEventListener('change', handleFileSelect);
+
+    uploadBtn.addEventListener('click', async () => {
+      if (!selectedBlob) return;
+      uploadBtn.disabled = true;
+      statusMsg.textContent = 'Uploading to slideshow...';
+      statusMsg.className = 'status';
+
+      const form = new FormData();
+      form.append('photo', selectedBlob, 'party-photo.jpg');
+      form.append('uploader', uploaderEl.value);
+      form.append('caption', captionEl.value);
+      if (pinEl.value) form.append('pin', pinEl.value);
+
+      try {
+        const res = await fetch('/api/upload', { method: 'POST', body: form });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Upload failed');
+
+        statusMsg.textContent = 'Sent! Look up at the slideshow!';
+        statusMsg.className = 'status ok';
+        selectedBlob = null;
+        previewWrap.style.display = 'none';
+        captionEl.value = '';
+        cameraInput.value = '';
+        libraryInput.value = '';
+      } catch (err) {
+        statusMsg.textContent = err.message;
+        statusMsg.className = 'status err';
+        uploadBtn.disabled = false;
+      }
+    });
+
+    async function loadGallery() {
+      galleryContainer.innerHTML = '<div class="empty-msg">Loading photos...</div>';
+      try {
+        const res = await fetch('/api/photos');
+        const { photos } = await res.json();
+        if (!photos.length) {
+          galleryContainer.innerHTML = '<div class="empty-msg" style="grid-column: 1 / -1;">No photos yet. Be the first to snap one!</div>';
+          return;
+        }
+        galleryContainer.innerHTML = '';
+        for (const p of photos) {
+          const item = document.createElement('div');
+          item.className = 'gallery-item';
+          const img = document.createElement('img');
+          img.src = p.url;
+          img.loading = 'lazy';
+          img.alt = p.caption || 'Party photo';
+          item.appendChild(img);
+          item.addEventListener('click', () => openLightbox(p));
+          galleryContainer.appendChild(item);
+        }
+      } catch {
+        galleryContainer.innerHTML = '<div class="empty-msg" style="grid-column: 1 / -1;">Failed to load gallery.</div>';
+      }
+    }
+
+    function openLightbox(photo) {
+      lbImg.src = photo.url;
+      const parts = [];
+      if (photo.caption) parts.push(photo.caption);
+      if (photo.uploader) parts.push(`by ${photo.uploader}`);
+      lbMeta.textContent = parts.join(' — ');
+      lbDownload.href = photo.url;
+      lbDownload.download = photo.filename;
+      lightbox.classList.add('open');
+    }
+
+    lbClose.addEventListener('click', () => lightbox.classList.remove('open'));
+    lightbox.addEventListener('click', (e) => {
+      if (e.target === lightbox) lightbox.classList.remove('open');
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Christmas Party Slideshow</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: #06100a;
+      color: #f7f9f7;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      overflow: hidden;
+      user-select: none;
+    }
+    .stage {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .slide-img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      opacity: 0;
+      transition: opacity 1s ease-in-out;
+      padding: 18px;
+    }
+    .slide-img.visible {
+      opacity: 1;
+    }
+
+    /* Empty state */
+    .empty-state {
+      text-align: center;
+      z-index: 5;
+      padding: 32px;
+    }
+    .empty-state h1 {
+      font-size: 2.6rem;
+      color: #f5c451;
+      margin: 0 0 12px;
+    }
+    .empty-state p {
+      font-size: 1.3rem;
+      color: #c5dbce;
+      margin: 0 0 24px;
+    }
+    .empty-state img {
+      width: 260px;
+      height: 260px;
+      border-radius: 16px;
+      border: 6px solid #fff;
+      background: #fff;
+    }
+
+    /* Caption overlay */
+    .caption-bar {
+      position: absolute;
+      left: 32px;
+      bottom: 28px;
+      max-width: 65vw;
+      background: rgba(6, 16, 10, 0.72);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(245, 196, 81, 0.25);
+      padding: 12px 20px;
+      border-radius: 14px;
+      z-index: 10;
+      opacity: 0;
+      transition: opacity 0.4s ease;
+    }
+    .caption-bar.visible { opacity: 1; }
+    .caption-text {
+      font-size: 1.35rem;
+      font-weight: 600;
+      margin: 0;
+    }
+    .caption-sub {
+      font-size: 0.95rem;
+      color: #f5c451;
+      margin: 4px 0 0;
+    }
+
+    /* New photo toast */
+    .new-badge {
+      position: absolute;
+      top: 24px;
+      left: 32px;
+      background: #d64545;
+      color: #fff;
+      padding: 8px 16px;
+      border-radius: 999px;
+      font-weight: 700;
+      font-size: 0.95rem;
+      z-index: 15;
+      opacity: 0;
+      transform: translateY(-8px);
+      transition: opacity 0.3s, transform 0.3s;
+    }
+    .new-badge.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    /* Corner QR code */
+    .qr-corner {
+      position: absolute;
+      right: 24px;
+      bottom: 24px;
+      background: rgba(255, 255, 255, 0.95);
+      color: #0b2416;
+      padding: 10px;
+      border-radius: 14px;
+      text-align: center;
+      z-index: 15;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.45);
+      transition: opacity 0.3s;
+    }
+    .qr-corner.hidden { opacity: 0; pointer-events: none; }
+    .qr-corner img {
+      width: 115px;
+      height: 115px;
+      display: block;
+    }
+    .qr-corner span {
+      display: block;
+      font-size: 0.72rem;
+      font-weight: 700;
+      margin-top: 4px;
+    }
+
+    /* Pause indicator */
+    .pause-pill {
+      position: absolute;
+      top: 24px;
+      right: 24px;
+      background: rgba(0, 0, 0, 0.65);
+      color: #f5c451;
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      z-index: 20;
+      display: none;
+    }
+    .pause-pill.show { display: block; }
+  </style>
+</head>
+<body>
+  <div class="stage">
+    <img id="layerA" class="slide-img" alt="" />
+    <img id="layerB" class="slide-img" alt="" />
+
+    <div class="empty-state" id="emptyState">
+      <h1>🎄 Christmas Party Photos</h1>
+      <p>Scan the QR code to upload the first photo!</p>
+      <img id="emptyQr" alt="Scan to upload" />
+    </div>
+
+    <div class="new-badge" id="newBadge">✨ Just Uploaded!</div>
+    <div class="pause-pill" id="pausePill">⏸ Paused (Space to resume)</div>
+
+    <div class="caption-bar" id="captionBar">
+      <p class="caption-text" id="captionText"></p>
+      <p class="caption-sub" id="captionSub"></p>
+    </div>
+
+    <div class="qr-corner" id="qrCorner">
+      <img id="cornerQrImg" alt="QR Code" />
+      <span>Scan to add photos</span>
+    </div>
+  </div>
+
+  <script>
+    const SLIDE_MS = 6500;
+    const layerA = document.getElementById('layerA');
+    const layerB = document.getElementById('layerB');
+    const emptyState = document.getElementById('emptyState');
+    const emptyQr = document.getElementById('emptyQr');
+    const cornerQrImg = document.getElementById('cornerQrImg');
+    const qrCorner = document.getElementById('qrCorner');
+    const captionBar = document.getElementById('captionBar');
+    const captionText = document.getElementById('captionText');
+    const captionSub = document.getElementById('captionSub');
+    const newBadge = document.getElementById('newBadge');
+    const pausePill = document.getElementById('pausePill');
+
+    let photos = [];
+    let priorityQueue = [];
+    let currentIndex = -1;
+    let activeLayer = 'A';
+    let paused = false;
+    let timer = null;
+
+    // Load QR code info
+    fetch('/api/info')
+      .then((r) => r.json())
+      .then((info) => {
+        emptyQr.src = info.qrDataUrl;
+        cornerQrImg.src = info.qrDataUrl;
+      });
+
+    // Load initial photos
+    async function init() {
+      const res = await fetch('/api/photos');
+      const data = await res.json();
+      photos = data.photos || [];
+      if (photos.length > 0) {
+        emptyState.style.display = 'none';
+        showNext();
+      }
+      startTimer();
+    }
+
+    function startTimer() {
+      clearInterval(timer);
+      timer = setInterval(() => {
+        if (!paused && photos.length > 0) showNext();
+      }, SLIDE_MS);
+    }
+
+    function showPhoto(photo, isNew = false) {
+      if (!photo) return;
+      emptyState.style.display = 'none';
+
+      const incoming = activeLayer === 'A' ? layerB : layerA;
+      const outgoing = activeLayer === 'A' ? layerA : layerB;
+
+      const preloader = new Image();
+      preloader.onload = () => {
+        incoming.src = photo.url;
+        incoming.classList.add('visible');
+        outgoing.classList.remove('visible');
+        activeLayer = activeLayer === 'A' ? 'B' : 'A';
+      };
+      preloader.src = photo.url;
+
+      if (photo.caption || photo.uploader) {
+        captionText.textContent = photo.caption || '';
+        captionSub.textContent = photo.uploader ? `📸 ${photo.uploader}` : '';
+        captionBar.classList.add('visible');
+      } else {
+        captionBar.classList.remove('visible');
+      }
+
+      if (isNew) {
+        newBadge.classList.add('show');
+        setTimeout(() => newBadge.classList.remove('show'), 4500);
+      }
+    }
+
+    function showNext() {
+      if (priorityQueue.length > 0) {
+        const nextPhoto = priorityQueue.shift();
+        const idx = photos.findIndex((p) => p.filename === nextPhoto.filename);
+        if (idx !== -1) currentIndex = idx;
+        showPhoto(nextPhoto, true);
+        return;
+      }
+
+      if (photos.length === 0) {
+        layerA.classList.remove('visible');
+        layerB.classList.remove('visible');
+        captionBar.classList.remove('visible');
+        emptyState.style.display = 'block';
+        return;
+      }
+
+      currentIndex = (currentIndex + 1) % photos.length;
+      showPhoto(photos[currentIndex], false);
+    }
+
+    function showPrev() {
+      if (photos.length === 0) return;
+      currentIndex = (currentIndex - 1 + photos.length) % photos.length;
+      showPhoto(photos[currentIndex], false);
+    }
+
+    // Live updates via Server-Sent Events
+    function connectSSE() {
+      const es = new EventSource('/api/events');
+
+      es.addEventListener('new-photo', (e) => {
+        const photo = JSON.parse(e.data);
+        if (!photos.some((p) => p.filename === photo.filename)) {
+          photos.unshift(photo);
+          priorityQueue.push(photo);
+        }
+        // If this is the very first photo, show it immediately
+        if (photos.length === 1) {
+          showNext();
+          startTimer();
+        }
+      });
+
+      es.addEventListener('remove-photo', (e) => {
+        const { filename } = JSON.parse(e.data);
+        const current = photos[currentIndex];
+        photos = photos.filter((p) => p.filename !== filename);
+        priorityQueue = priorityQueue.filter((p) => p.filename !== filename);
+        if (current && current.filename === filename) {
+          currentIndex = Math.max(-1, currentIndex - 1);
+          showNext();
+        }
+      });
+
+      es.onerror = () => {
+        es.close();
+        setTimeout(connectSSE, 3000);
+      };
+    }
+
+    // Keyboard controls
+    document.addEventListener('keydown', (e) => {
+      if (e.code === 'Space') {
+        e.preventDefault();
+        paused = !paused;
+        pausePill.classList.toggle('show', paused);
+      } else if (e.code === 'ArrowRight') {
+        showNext();
+        startTimer();
+      } else if (e.code === 'ArrowLeft') {
+        showPrev();
+        startTimer();
+      } else if (e.key === 'f' || e.key === 'F') {
+        if (!document.fullscreenElement) {
+          document.documentElement.requestFullscreen().catch(() => {});
+        } else {
+          document.exitFullscreen().catch(() => {});
+        }
+      } else if (e.key === 'q' || e.key === 'Q') {
+        qrCorner.classList.toggle('hidden');
+      } else if (e.key === 'h' || e.key === 'H') {
+        const current = photos[currentIndex];
+        if (current) {
+          fetch(`/api/photos/${encodeURIComponent(current.filename)}/hide`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ hidden: true }),
+          });
+        }
+      }
+    });
+
+    init();
+    connectSSE();
+  </script>
+</body>
+</html>
